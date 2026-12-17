@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { workShift } from "../src/shift.ts";
+import { readLedger } from "../src/ledger.ts";
+
+function git(repo: string, ...args: string[]): string {
+  const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+function initialize(repo: string, rooms: unknown[]): void {
+  mkdirSync(join(repo, "src"), { recursive: true });
+  writeFileSync(join(repo, "catburglar.config.json"), JSON.stringify({
+    base: "main", limits: { locksPerNight: 10, windowsPerFile: 1, patrolMinutes: 0.00002 }, rooms,
+  }));
+  git(repo, "init", "-b", "main");
+  git(repo, "config", "user.name", "Patrol test");
+  git(repo, "config", "user.email", "patrol@example.invalid");
+  git(repo, "add", ".");
+  git(repo, "commit", "-m", "base");
+}
+const room = {
+  id: "shop", dir: ".", src: ["src"], tests: "test",
+  test: { command: "node", args: ["--test"] }, timeoutMs: 5000,
+};
+
+test("commit during patrol creates one commit-suffixed job for only changed files", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "catburglar-"));
+  initialize(repo, [room]);
+  const shift = workShift({
+    repo, hours: 0.0015, patrolMinutes: 0.00002,
+    locksmith: { order: async () => ({ kind: "answer", verdict: "no_visible_effect", note: "none", vortex: "off" }) },
+  });
+  try {
+    const deadline = Date.now() + 30_000;
+    let idle = false;
+    while (!idle && Date.now() < deadline) {
+      if (existsSync(join(repo, "runs"))) {
+        for (const night of readdirSync(join(repo, "runs"))) {
+          const file = join(repo, "runs", night, "events.jsonl");
+          if (existsSync(file) && readLedger(file).some((event) => event.kind === "patrol.idle")) idle = true;
+        }
+      }
+      if (!idle) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.ok(idle, "shift did not enter patrol");
+    writeFileSync(join(repo, "src", "changed.js"), "export function changed(x) { return x < 4 ? x : 0; }\n");
+    git(repo, "add", ".");
+    git(repo, "commit", "-m", "changed one source");
+    const commit = git(repo, "rev-parse", "HEAD").slice(0, 8);
+    const view = await shift;
+    assert.ok(view.jobs.some((job) => job.job === `shop/src/changed.js@${commit}`));
+    assert.equal(view.jobs.some((job) => job.file === "src/a.js"), false);
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test("idle patrol records idle and creates no jobs", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "catburglar-"));
+  initialize(repo, []);
+  try {
+    const view = await workShift({ repo, hours: 0.0015, patrolMinutes: 0.00002 });
+    assert.ok(view.jobs.length === 0);
+    assert.ok(view.lastEventAt);
+    const { readLedger } = await import("../src/ledger.ts");
+    const events = readLedger(join(repo, "runs", String(view.night), "events.jsonl"));
+    assert.ok(events.some((event) => event.kind === "patrol.idle"));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});

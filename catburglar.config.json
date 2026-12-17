@@ -1,0 +1,6 @@
+{
+  "rooms": [
+    { "id": "corner-shop", "dir": "demo/corner-shop", "src": ["src"], "tests": "test/nightshift", "test": { "command": "node", "args": ["--test"] }, "timeoutMs": 60000 },
+    { "id": "catburglar", "dir": ".", "src": ["src"], "tests": "test/nightshift", "test": { "command": "node", "args": ["--test", "test/**/*.test.ts"] }, "timeoutMs": 120000 }
+  ]
+}
