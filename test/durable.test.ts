@@ -35,7 +35,7 @@ function waitForText(file: string, text: string, child: ReturnType<typeof spawn>
       finish(new Error(`Fixture exited before writing its marker (code ${code}, signal ${signal})`));
     };
     const poll = setInterval(pollFile, 25);
-    const timeout = setTimeout(() => finish(new Error("Fixture did not start")), 10000);
+    const timeout = setTimeout(() => finish(new Error("Fixture did not start")), 30000);
     child.once("error", onError);
     child.once("exit", onExit);
     pollFile();

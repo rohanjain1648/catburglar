@@ -16,6 +16,7 @@ export interface DurableOptions {
   agents?: readonly AgentSpec[];
   onStep?: (step: { key: string; workflow: string; step: string; stepNumber: number; steps: number }) => void;
   onResume?: (step: { key: string; workflow: string; step: string; stepNumber: number; steps: number }) => void;
+  onCheckpoint?: (checkpoint: AgentWorkflowCheckpoint) => void;
 }
 
 type SavedRun = { phase?: string; output?: JsonValue; error?: string; checkpoint?: AgentWorkflowCheckpoint };
@@ -102,6 +103,7 @@ function handleRunnerEvent(
   if (event.kind === "workflow.checkpointed" && event.checkpoint) {
     state.checkpoint = event.checkpoint;
     save(file, { checkpoint: state.checkpoint });
+    options.onCheckpoint?.(state.checkpoint);
   }
   if (event.kind === "workflow.step.finished") {
     const step = getStep(key, definition, event.nodeId);

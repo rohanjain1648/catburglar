@@ -36,6 +36,20 @@ test("folds jobs, window transitions, counts, delivery and trouble", () => {
   assert.equal(night.headline, "All secure");
 });
 
+test("a retry close replaces the prior waiting state", () => {
+  const night = foldNight([
+    event(1, "job.cased", {
+      job: "retry", room: "r", file: "src/a.ts", why: "why",
+      windows: [{ id: "w", line: 1, label: "bug", before: "a", after: "b" }],
+    }),
+    event(2, "window.closed", { job: "retry", window: "w", try: 1, state: "waiting" }),
+    event(3, "window.closed", { job: "retry", window: "w", try: 2, state: "locked", testFile: "test/a.test.ts" }),
+  ]);
+  assert.equal(night.jobs[0]?.windows[0]?.state, "locked");
+  assert.equal(night.counts.waiting, 0);
+  assert.equal(night.counts.locked, 1);
+});
+
 test("records boots, outages and resume progress; retains a window on recase", () => {
   const events = [
     event(1, "shift.clocked_in", { night: "n", repo: "r", hours: 1, crew: {} }, "2025-01-01T00:00:00Z"),
