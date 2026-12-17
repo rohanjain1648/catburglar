@@ -40,12 +40,14 @@ function collect(
   timeoutMs: number,
   resolve: (result: ProcResult) => void,
   reject: (error: Error) => void,
+  signal?: AbortSignal,
 ): void {
   let stdout = "";
   let stderr = "";
   let timedOut = false;
   let settled = false;
   let stdinError: Error | undefined;
+  let aborted = false;
   child.stdout?.setEncoding("utf8");
   child.stderr?.setEncoding("utf8");
   child.stdout?.on("data", (chunk: string) => {
@@ -67,26 +69,40 @@ function collect(
     timedOut = true;
     killTree(child);
   }, timeoutMs);
+  const onAbort = () => {
+    aborted = true;
+    killTree(child);
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  if (signal?.aborted) onAbort();
   child.once("close", (code) => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
     if (stdinError && code !== 0) stderr = (stderr + `\nstdin error: ${stdinError.message}`).slice(-maxOutput);
-    resolve({ code: timedOut ? null : code, stdout, stderr, timedOut, durationMs: Date.now() - started });
+    resolve({ code: timedOut || aborted ? null : code, stdout, stderr, timedOut, durationMs: Date.now() - started });
   });
 }
 
 export function runProgram(
   command: string,
   args: readonly string[],
-  options: { cwd: string; timeoutMs?: number; env?: Record<string, string>; input?: string; maxOutput?: number },
+  options: {
+    cwd: string;
+    timeoutMs?: number;
+    env?: Record<string, string>;
+    input?: string;
+    maxOutput?: number;
+    signal?: AbortSignal;
+  },
 ): Promise<ProcResult> {
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const child = spawn(command === "node" ? process.execPath : command, [...args], {
       cwd: options.cwd, env: cleanEnv(options.env), stdio: ["pipe", "pipe", "pipe"], detached: platform() !== "win32",
     });
-    collect(child, options.maxOutput ?? 20_000, started, options.timeoutMs ?? 60_000, resolve, reject);
+    collect(child, options.maxOutput ?? 20_000, started, options.timeoutMs ?? 60_000, resolve, reject, options.signal);
     if (options.input !== undefined) child.stdin?.end(options.input);
     else child.stdin?.end();
   });

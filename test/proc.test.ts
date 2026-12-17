@@ -34,6 +34,18 @@ test("handles stdin EPIPE when the child does not read input", async () => {
   assert.equal(result.code, 0);
 });
 
+test("aborting a running process kills it and reports cancellation", async () => {
+  const controller = new AbortController();
+  const running = runProgram("node", ["-e", "setInterval(() => {}, 1000)"], {
+    cwd: process.cwd(),
+    signal: controller.signal,
+  });
+  setTimeout(() => controller.abort(new Error("cancelled")), 30);
+  const result = await running;
+  assert.equal(result.timedOut, false);
+  assert.equal(result.code, null);
+});
+
 test("times out and rejects only when startup fails", async () => {
   const result = await runProgram("node", ["-e", "setInterval(() => {}, 1000)"], { cwd: process.cwd(), timeoutMs: 50 });
   assert.equal(result.timedOut, true);
