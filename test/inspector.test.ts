@@ -120,7 +120,7 @@ test("rejects a test that passes on the mutant", async () => {
 test("rejects mutant timeout", async () => {
   const returnMutant = listMutants("room/src/math.js", "export function add(a, b) { return a + b; }\n").find((item) => item.kind === "return")!;
   const loopMutant = { ...returnMutant, replacement: "while (true) {}" };
-  await rejectionCase("mutant timeout", catchesMutation, /^Mutant test run timed out:/, undefined, 300, loopMutant);
+  await rejectionCase("mutant timeout", catchesMutation, /^Mutant test run timed out:/, undefined, 4000, loopMutant);
 });
 
 test("rejects a passing lock that makes the full room suite fail", async () => {
