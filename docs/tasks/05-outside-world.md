@@ -18,8 +18,8 @@ export interface Config {
 }
 ```
 `tirion.env` is the only environment Tirion gets beyond Omega's minimal set: `TIRION_HOME`, `LOCALAPPDATA`, `APPDATA`, `XDG_*`, every `TIRION_VORTEX_*`, and the provider variables listed in the
-config's optional `tirionEnv: string[]`. The GitHub token and `SONAR_TOKEN` are never in it. When `TIRION_VORTEX_*` is unset and `sonar` has a token, fill `TIRION_VORTEX_TOKEN`, `TIRION_VORTEX_PROJECT`,
-`TIRION_VORTEX_ORGANIZATION` from it, with `TIRION_VORTEX_CLOUD` `eu` for sonarcloud.io, `us` for sonarqube.us, and `TIRION_VORTEX_SERVER_URL` for any other host.
+config's optional `tirionEnv: string[]`. The GitHub token and `SONAR_TOKEN` are never in it, under any name: don't fill `TIRION_VORTEX_*` from the sonar settings. Vortex needs a paid
+SonarQube plan; without it Tirion warns and carries on, so pass `TIRION_VORTEX_*` through only when the user set them.
 Also export `loadEnvFile(path)`: use Node's `process.loadEnvFile` when the file exists.
 
 ## `src/sonar.ts`
@@ -52,7 +52,10 @@ export class Locksmith {
 ```
 Runs Tirion through Omega: `SubagentSupervisor` with a `FileSubagentSessionStore(sessions)`, `createShellSubagentProfile`, and `new LocalSandbox({ mode: "local", root: cwd, inheritEnv: false })`. The prompt goes in as the task (stdin).
 Arguments after `args`: `--prompt - --format result-json --output-schema <inline JSON> --access workspace --prompt-permission-mode fail-on-ask --no-subagents --no-memory-auto-save --max-model-requests 40`.
-The schema has `verdict` (enum) and `note` (string), both required, no extras. Read `structured_output` from the result object; take the last JSON object on stdout if other lines are there. Keep `session_id` and cost when present.
+The schema has `verdict` (enum) and `note` (string), both required, no extras. Read `structured_output` from the result object; take the last JSON object on stdout if other lines are there. Keep `session_id` and cost when present (`usage.session.estimated_usd_micros` / 1e6).
+`vortex` comes from the result's `vortex` object: `checked` when `available_tools` is non-empty, `off` when `phase` is `unconfigured` or `disabled`, otherwise `unknown`.
+A real result object looks like this (trimmed): `{"schema_version":1,"session_id":"sess_…","outcome":{"status":"completed"},"exit_code":0,"exit_classification":"success","final_text":"ok",
+"usage":{"session":{"estimated_usd_micros":720}},"vortex":{"phase":"unconfigured","available_tools":[]}}`, with `structured_output` added when `--output-schema` is given.
 Test with a small fake CLI in `test/fixtures/` that prints canned result objects and exit codes, and check that `GH_TOKEN` in the parent is not visible to it.
 
 ## `src/model.ts`
