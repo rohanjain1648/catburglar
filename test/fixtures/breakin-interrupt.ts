@@ -39,7 +39,9 @@ const kit: Kit = {
   locksmith: { order: async (request) => {
     if (!interruptAfterInspect) {
       writeFileSync(marker, "lock entered");
-      return new Promise<never>(() => {});
+      // A real stuck Tirion holds the process open on its child. Without a handle Node exits with code 13 as
+      // soon as the marker is written, and when that exit beats the test's kill, the test waits forever.
+      return new Promise<never>(() => { setInterval(() => {}, 60_000); });
     }
     const promptLines = request.prompt.split(String.fromCharCode(10));
     const testLine = promptLines.find((line) => line.startsWith("Write at exactly: "));
