@@ -167,6 +167,19 @@ export async function removeStaleWorktrees(repo: string, home: string): Promise<
 export async function changedFiles(repo: string, from: string, to: string): Promise<string[]> {
   return (await git(repo, ["diff", "--name-only", "-z", from, to])).split("\0").filter(Boolean).map(repoPath);
 }
+// A fetch moves origin's copy of the base, never your branch, so the crew reads the base from there when it
+// can. That is also what its pull requests will be compared with.
+export async function baseRef(repo: string, base: string): Promise<string> {
+  const remote = `refs/remotes/origin/${base}`;
+  const result = await runProgram("git", ["show-ref", "--verify", "--quiet", remote], { cwd: repo });
+  return result.code === 0 ? remote : base;
+}
+export async function fetchOrigin(repo: string): Promise<void> {
+  const remote = await runProgram("git", ["remote", "get-url", "origin"], { cwd: repo });
+  if (remote.code !== 0) return;
+  // Nobody is there at night to answer a password prompt; a failed fetch leaves the last one in place.
+  await runProgram("git", ["fetch", "origin"], { cwd: repo, timeoutMs: 60_000, env: { GIT_TERMINAL_PROMPT: "0" } });
+}
 export async function headOf(repo: string, ref: string): Promise<string> {
   return (await git(repo, ["rev-parse", ref])).trim();
 }

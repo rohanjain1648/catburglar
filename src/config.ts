@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 import type { Room } from "./inspector.ts";
 
 export interface Config {
@@ -157,6 +158,10 @@ export function loadConfig(repo: string, env: Record<string, string | undefined>
   return config;
 }
 
-export function loadEnvFile(path: string): void {
-  if (existsSync(path) && process.loadEnvFile) process.loadEnvFile(path);
+// A blank value means "not set", so a copied .env.example changes nothing, and the shell always wins.
+export function loadEnvFile(path: string, env: Record<string, string | undefined> = process.env): void {
+  if (!existsSync(path)) return;
+  for (const [name, value] of Object.entries(parseEnv(readFileSync(path, "utf8")))) {
+    if (value && env[name] === undefined) env[name] = value;
+  }
 }

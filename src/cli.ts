@@ -7,7 +7,7 @@ import { resolve, join } from "node:path";
 import { workShift } from "./shift.ts";
 import { isNightName, newestNight, readLedger, verifyLedger } from "./ledger.ts";
 import type { Ledger } from "./ledger.ts";
-import { loadConfig } from "./config.ts";
+import { loadConfig, loadEnvFile } from "./config.ts";
 import { crewModel } from "./model.ts";
 
 export interface NightParentOptions {
@@ -176,6 +176,8 @@ async function main(): Promise<void> {
     port: Number(parsed.values.port),
     repo: process.cwd(),
   };
+  // Loaded once here; the shift the night parent starts inherits it with the rest of the environment.
+  loadEnvFile(join(args.repo, ".env"));
   const handlers: Record<string, Command> = {
     night: handleNight,
     shift: handleShift,

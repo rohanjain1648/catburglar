@@ -14,7 +14,7 @@ import type { Kit } from "./crew.ts";
 import { Locksmith } from "./tirion.ts";
 import { crewModel } from "./model.ts";
 import { Sonar } from "./sonar.ts";
-import { Worktree, removeStaleWorktrees, changedFiles, headOf } from "./worktree.ts";
+import { Worktree, removeStaleWorktrees, changedFiles, headOf, baseRef, fetchOrigin } from "./worktree.ts";
 import { listMutants } from "./mutants.ts";
 import { runProgram, TASKKILL } from "./proc.ts";
 import { fileURLToPath } from "node:url";
@@ -158,8 +158,9 @@ type ShiftWorkContext = {
 };
 
 async function runShiftWork(context: ShiftWorkContext): Promise<void> {
+  await fetchOrigin(context.repo);
   await context.runWork();
-  let base = await headOf(context.repo, context.config.base).catch(() => "");
+  let base = await headOf(context.repo, await baseRef(context.repo, context.config.base)).catch(() => "");
   await retryWhileUnavailable(context);
   while (!context.options.once && !context.shouldStop()) {
     await retryWhileUnavailable(context);
@@ -190,9 +191,9 @@ async function waitForPatrol(context: ShiftWorkContext): Promise<boolean> {
   return context.shouldStop();
 }
 async function runPatrol(context: ShiftWorkContext, previousBase: string): Promise<string> {
-  const remote = await runProgram("git", ["remote", "get-url", "origin"], { cwd: context.repo });
-  if (remote.code === 0) await runProgram("git", ["fetch"], { cwd: context.repo, timeoutMs: 60_000 });
-  const currentBase = await headOf(context.repo, context.config.base).catch(() => previousBase);
+  await fetchOrigin(context.repo);
+  const ref = await baseRef(context.repo, context.config.base);
+  const currentBase = await headOf(context.repo, ref).catch(() => previousBase);
   const files = previousBase && currentBase !== previousBase
     ? await changedFiles(context.repo, previousBase, currentBase) : [];
   if (files.length) {
@@ -297,9 +298,11 @@ async function runConfiguredWork(
   update?: SourceUpdate,
 ): Promise<void> {
   await removeStaleWorktrees(config.repo, config.home);
-  const tree = await Worktree.create(config.repo, config.home, config.base, config.rooms.map((room) => room.dir));
-  const memory = await CrewMemory.open(join(config.home, "memory.sqlite"));
-  const { kit, locksmith } = createKit(config, night, ledger, tree, memory, control, locksmithOverride);
+  // No fetch here: a pass works from the same commit the patrol before it compared.
+  const working = { ...config, base: await baseRef(config.repo, config.base) };
+  const tree = await Worktree.create(working.repo, working.home, working.base, working.rooms.map((room) => room.dir));
+  const memory = await CrewMemory.open(join(working.home, "memory.sqlite"));
+  const { kit, locksmith } = createKit(working, night, ledger, tree, memory, control, locksmithOverride);
   try {
     const sources = await collectSources(kit, update);
     await processSources(kit, sources, shouldStop, control, update);
@@ -353,9 +356,10 @@ async function collectSources(kit: Kit, update?: SourceUpdate): Promise<SourceCa
   const intel = config.sonar ? await new Sonar(config.sonar).intel().catch(() => new Map()) : undefined;
   const sources: SourceCandidate[] = [];
   for (const room of config.rooms) {
-    const root = resolve(config.repo, room.dir);
+    // The worktree holds the base commit; your checkout may be on another branch or behind origin.
+    const root = resolve(kit.tree.path, room.dir);
     for (const full of filesUnder(root, room.src)) {
-      const file = relative(config.repo, full).replaceAll("\\", "/");
+      const file = relative(kit.tree.path, full).replaceAll("\\", "/");
       if (update && !update.files.includes(file)) continue;
       if (isCompletedSource(view, room.id, file) && !update) continue;
       const measure = intel?.get(file);
