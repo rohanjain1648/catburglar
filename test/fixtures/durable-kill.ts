@@ -20,8 +20,11 @@ const workflow = defineWorkflow({
       name: "blocked",
       description: "block",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      // A real stuck step holds the process open on a socket or a child. Without a handle Node exits with
+      // code 13 as soon as the marker is written, and on Linux that exit beats the test's kill.
       execute: () => new Promise(() => {
         appendFileSync(side, "entered\n");
+        setInterval(() => {}, 60_000);
       }),
     }),
   ],
