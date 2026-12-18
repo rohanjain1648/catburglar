@@ -14,11 +14,14 @@
   };
   const BACK_NOTICE_MS = 20_000;
   const FLICKER_MS = 1_400;
+  const NIGHT_ID = /^\d{4}-\d{2}-\d{2}(-\d+)?$/;
   const byId = (id) => document.getElementById(id);
   const quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   const places = new WeakMap();
   const state = {
-    view: null, source: null, selected: null, wasAlive: null, outages: 0, backUntil: 0, backTimer: 0, returning: false,
+    view: null, source: null, selected: null, outages: 0, backUntil: 0, backTimer: 0, returning: false, nights: [],
+    // What the last update said about the crew: "unknown" until one arrives, then "on" or "off".
+    power: "unknown",
   };
 
   const clock = (iso) => new Date(iso).toLocaleTimeString([], { hourCycle: "h23" });
@@ -89,8 +92,8 @@
     const latestOutage = view.outages.at(-1);
     if (view.ended) return say(sunriseWords(view));
     if (!view.alive) return say([`The power went out at ${clock(view.lastEventAt)}. Nothing is lost.`]);
-    const cameBack = state.wasAlive === false;
-    const quickRestart = state.wasAlive === true && view.outages.length > state.outages;
+    const cameBack = state.power === "off";
+    const quickRestart = state.power === "on" && view.outages.length > state.outages;
     if (quickRestart) flicker();
     if (cameBack || quickRestart) {
       state.backUntil = Date.now() + BACK_NOTICE_MS;
@@ -316,17 +319,23 @@
     ticker(view);
     notices(view);
     if (state.selected) fillPanel();
-    state.wasAlive = view.alive;
+    state.power = view.alive ? "on" : "off";
     state.outages = view.outages.length;
   }
 
-  function follow(id) {
+  // Only a night the server listed is ever followed, whatever the address bar or the picker says.
+  function listed(id) {
+    return state.nights.find((night) => night.id === id);
+  }
+
+  function follow(night) {
+    if (!NIGHT_ID.test(night.id)) return;
     state.source?.close();
-    state.wasAlive = null;
+    state.power = "unknown";
     state.selected = null;
     byId("panel").hidden = true;
     byId("buildings").replaceChildren();
-    const source = new EventSource(`/api/night/${encodeURIComponent(id)}/stream`);
+    const source = new EventSource(`/api/night/${night.id}/stream`);
     source.addEventListener("message", (event) => render(JSON.parse(event.data)));
     source.addEventListener("error", () => {
       if (source.readyState !== EventSource.OPEN) say(["The dashboard lost its own server. Trying again."]);
@@ -346,10 +355,9 @@
   }
 
   async function start() {
-    const nights = await (await fetch("/api/nights")).json();
-    const wanted = new URLSearchParams(location.search).get("night");
-    const chosen = nights.some((night) => night.id === wanted) ? wanted : nights[0]?.id;
-    fillPicker(nights, chosen);
+    state.nights = await (await fetch("/api/nights")).json();
+    const chosen = listed(new URLSearchParams(location.search).get("night")) ?? state.nights[0];
+    fillPicker(state.nights, chosen?.id);
     byId("empty").hidden = Boolean(chosen);
     if (chosen) follow(chosen);
   }
@@ -372,9 +380,10 @@
     if (event.key === "Escape" && !byId("panel").hidden) closePanel();
   });
   byId("nights").addEventListener("change", (event) => {
-    const id = event.target.value;
-    history.replaceState(null, "", `?night=${encodeURIComponent(id)}`);
-    follow(id);
+    const night = listed(event.target.value);
+    if (!night) return;
+    history.replaceState(null, "", `?night=${encodeURIComponent(night.id)}`);
+    follow(night);
   });
   setInterval(() => {
     tickClock();

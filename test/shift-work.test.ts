@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { workShift } from "../src/shift.ts";
+import { Ledger } from "../src/ledger.ts";
 
 test("once shift clocks in/out and resumes a completed night without rerunning work", async () => {
   const root = mkdtempSync(join(tmpdir(), "catburglar-"));
@@ -85,5 +86,21 @@ test("the shift files its morning report before clocking out, and clocks out eve
     } });
     assert.ok(failing.endedAt, "clocked out");
     assert.ok(failing.troubles.some((trouble) => trouble.what === "Morning report failed: disk full"));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("a restart picks up the newest unfinished night, counting night numbers as numbers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "catburglar-"));
+  try {
+    for (const name of ["2026-12-18-2", "2026-12-18-10"]) {
+      mkdirSync(join(root, "runs", name), { recursive: true });
+      Ledger.open(join(root, "runs", name, "events.jsonl")).append("shift.clocked_in", { night: name, hours: 8 });
+    }
+    let picked = "";
+    await workShift({ repo: root, once: true, runWork: async ({ night }) => {
+      picked = night;
+      return { run: async () => undefined };
+    } });
+    assert.equal(picked, "2026-12-18-10");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

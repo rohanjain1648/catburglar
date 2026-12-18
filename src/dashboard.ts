@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readLedger } from "./ledger.ts";
+import { byNightOrder, readLedger } from "./ledger.ts";
 import type { LedgerEvent } from "./ledger.ts";
 import { foldNight } from "./night.ts";
 import type { NightView } from "./night.ts";
@@ -113,7 +113,7 @@ function nightPayload(runs: string, id: string): NightPayload | undefined {
 function nightIds(runs: string): string[] {
   if (!existsSync(runs)) return [];
   return readdirSync(runs).filter((name) => NIGHT_ID.test(name) && existsSync(join(runs, name, "events.jsonl")))
-    .sort((left, right) => right.localeCompare(left, "en", { numeric: true }));
+    .sort((left, right) => byNightOrder(right, left));
 }
 
 function send(response: ServerResponse, status: number, type: string, body: string | Buffer, policy = POLICY): void {

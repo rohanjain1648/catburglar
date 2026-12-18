@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
 import { platform } from "node:os";
+import { win32 } from "node:path";
 import type { ChildProcess } from "node:child_process";
+
+// Windows' own taskkill, named in full so a program called taskkill earlier on PATH can't stand in for it.
+export const TASKKILL = win32.join(process.env.SystemRoot ?? String.raw`C:\Windows`, "System32", "taskkill.exe");
 
 export interface ProcResult {
   code: number | null;
@@ -21,7 +25,7 @@ function cleanEnv(overrides?: Record<string, string>): Record<string, string | u
 
 function killTree(child: ChildProcess): void {
   if (platform() === "win32") {
-    const killer = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    const killer = spawn(TASKKILL, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
     killer.once("error", () => child.kill());
     return;
   }

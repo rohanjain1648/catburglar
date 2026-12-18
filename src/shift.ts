@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { spawn } from "node:child_process";
 import { join, resolve, extname, relative, basename } from "node:path";
 import { platform } from "node:os";
-import { Ledger, readLedger } from "./ledger.ts";
+import { byNightOrder, Ledger, readLedger } from "./ledger.ts";
 import { foldNight, TIRION_UNAVAILABLE } from "./night.ts";
 import type { NightView } from "./night.ts";
 import { loadConfig } from "./config.ts";
@@ -16,7 +16,7 @@ import { crewModel } from "./model.ts";
 import { Sonar } from "./sonar.ts";
 import { Worktree, removeStaleWorktrees, changedFiles, headOf } from "./worktree.ts";
 import { listMutants } from "./mutants.ts";
-import { runProgram } from "./proc.ts";
+import { runProgram, TASKKILL } from "./proc.ts";
 import { fileURLToPath } from "node:url";
 
 export function acquireShiftLock(path: string): () => void {
@@ -91,7 +91,7 @@ export async function workShift(options: ShiftOptions = {}): Promise<NightView> 
   try {
     const runs = join(repo, "runs");
     mkdirSync(runs, { recursive: true });
-    const nights = readdirSync(runs).filter((name) => existsSync(join(runs, name, "events.jsonl"))).sort();
+    const nights = readdirSync(runs).filter((name) => existsSync(join(runs, name, "events.jsonl"))).sort(byNightOrder);
     const candidate = [...nights].reverse().find((name) => {
       const view = foldNight(readLedger(join(runs, name, "events.jsonl")));
       return !view.endedAt && Date.now() - Date.parse(view.startedAt ?? "") < 86_400_000;
@@ -473,7 +473,7 @@ export async function killShiftProcess(pid: number): Promise<void> {
   try { process.kill(-pid, "SIGKILL"); } catch { process.kill(pid, "SIGKILL"); }
 }
 async function runTaskkill(pid: number): Promise<void> {
-  const killer = spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
+  const killer = spawn(TASKKILL, ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
   await new Promise<void>((resolveKill, rejectKill) => {
     killer.once("error", rejectKill);
     killer.once("close", () => resolveKill());

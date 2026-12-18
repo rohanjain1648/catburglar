@@ -142,9 +142,13 @@ export function isNightName(name: string): boolean {
   return NIGHT_NAME.test(name) && !name.includes("..");
 }
 
+// Numeric order, so the tenth night of a day comes after the second.
+export function byNightOrder(left: string, right: string): number {
+  return left.localeCompare(right, "en", { numeric: true });
+}
+
 export function newestNight(runs: string): string | undefined {
   if (!existsSync(runs)) return undefined;
   const nights = readdirSync(runs).filter((name) => isNightName(name) && existsSync(join(runs, name, "events.jsonl")));
-  // Numeric order, so the tenth night of a day comes after the second.
-  return nights.sort((left, right) => left.localeCompare(right, "en", { numeric: true })).at(-1);
+  return nights.sort(byNightOrder).at(-1);
 }
