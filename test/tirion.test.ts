@@ -8,7 +8,10 @@ import { Locksmith } from "../src/tirion.ts";
 const fixture = join(process.cwd(), "test", "fixtures", "fake-tirion.mjs");
 function root(): string { return mkdtempSync(join(tmpdir(), "catburglar-")); }
 function locksmith(cwd: string, mode: string, command = process.execPath) { return new Locksmith({ command, args: command === process.execPath ? [fixture] : [], env: { FAKE_TIRION_CASE: mode }, sessions: join(cwd, `${mode}.jsonl`) }); }
-async function order(tool: Locksmith, cwd: string, prompt = "prompt") { return tool.order({ prompt, cwd, timeoutMs: 350, label: "case" }); }
+// Starting a Node child can take seconds on a loaded Windows machine; only the hang case needs a short timeout.
+async function order(tool: Locksmith, cwd: string, prompt = "prompt", timeoutMs = 15_000) {
+  return tool.order({ prompt, cwd, timeoutMs, label: "case" });
+}
 
 test("parses a valid answer and noise before JSON", async () => {
   const cwd = root();
@@ -31,7 +34,7 @@ test("unavailable and unusable CLI outcomes do not become answers", async () => 
     assert.equal(failed.kind, "failed");
     if (failed.kind === "failed") assert.equal(failed.reason.length, 1500);
     assert.equal((await order(tools[2]!, cwd)).kind, "failed");
-    assert.equal((await order(tools[3]!, cwd)).kind, "failed");
+    assert.equal((await order(tools[3]!, cwd, "prompt", 350)).kind, "failed");
   } finally { for (const tool of tools) tool.dispose(); rmSync(cwd, { recursive: true, force: true }); }
 });
 

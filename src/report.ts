@@ -407,7 +407,9 @@ const SCRIPT = [
 ].join("");
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("base64");
-const POLICY = `default-src 'none'; style-src 'sha256-${sha256(STYLE)}'; script-src 'sha256-${sha256(SCRIPT)}'; ` +
+// The dashboard serves the report under this same policy, so it never loosens what the page itself allows.
+export const REPORT_POLICY = `default-src 'none'; style-src 'sha256-${sha256(STYLE)}'; ` +
+  `script-src 'sha256-${sha256(SCRIPT)}'; ` +
   "base-uri 'none'; form-action 'none'";
 
 function htmlReport(night: string, words: Words, opening: string, sections: Sections): string {
@@ -416,7 +418,7 @@ function htmlReport(night: string, words: Words, opening: string, sections: Sect
   return [
     `<!doctype html><html lang="en"><head><meta charset="utf-8">`,
     `<meta name="viewport" content="width=device-width,initial-scale=1">`,
-    `<meta http-equiv="Content-Security-Policy" content="${POLICY}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${REPORT_POLICY}">`,
     `<title>Morning report, ${escapeHtml(night)}</title><style>${STYLE}</style></head><body>`,
     `<header><p class="kicker">Morning report &middot; ${escapeHtml(night)}</p>`,
     `<button id="read" type="button" hidden>Read it to me</button></header><main>`,

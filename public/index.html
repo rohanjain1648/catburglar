@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cat Burglar: the street tonight</title>
+<link rel="stylesheet" href="/skyline.css">
+<script src="/skyline.js" defer></script>
+</head>
+<body class="night">
+<header class="top">
+  <div class="who">
+    <h1>Cat Burglar</h1>
+    <label class="picker"><span class="visually-hidden">Night</span><select id="nights"></select></label>
+  </div>
+  <p class="clock"><time id="clock">--:--:--</time></p>
+  <dl class="tally">
+    <div><dt>Break-ins tried</dt><dd id="tried">0</dd></div>
+    <div><dt>Got in</dt><dd id="got-in">0</dd></div>
+    <div><dt>Locks fitted</dt><dd id="locked">0</dd></div>
+  </dl>
+</header>
+
+<p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+
+<main>
+  <section class="street" aria-labelledby="street-help">
+    <p id="street-help" class="visually-hidden">
+      The street. Each building is a source file and each window in it is one planted bug.
+      Use the arrow keys to move between windows.
+    </p>
+    <div class="sky" aria-hidden="true"><div id="moon" class="moon"></div></div>
+    <ol id="buildings" class="buildings"></ol>
+    <div class="road" aria-hidden="true"></div>
+    <p id="empty" class="empty" hidden>
+      No nights yet. Run <code>catburglar night</code> in your repository and the street lights up here.
+    </p>
+  </section>
+
+  <section class="key" aria-label="What the windows mean">
+    <ul>
+      <li><span class="pane dark"></span>Not tried yet</li>
+      <li><span class="pane caught"></span>Tests caught it</li>
+      <li><span class="pane open"></span>Got in, nobody noticed</li>
+      <li><span class="pane locked"></span>Locked by a new test</li>
+      <li><span class="pane unprovable"></span>No visible effect</li>
+      <li><span class="pane suspicious"></span>A person must look</li>
+      <li><span class="pane escaped"></span>Escaped, no lock held</li>
+      <li><span class="pane waiting"></span>Waiting for Tirion</li>
+    </ul>
+  </section>
+
+  <section class="ticker" aria-label="Newest log lines">
+    <ol id="ticker"></ol>
+  </section>
+</main>
+
+<aside id="panel" class="panel" aria-labelledby="panel-title" hidden>
+  <button id="panel-close" class="close" type="button">Close</button>
+  <h2 id="panel-title"></h2>
+  <p id="panel-state" class="state"></p>
+  <div class="change">
+    <p>Before</p><pre><code id="panel-before"></code></pre>
+    <p>After</p><pre><code id="panel-after"></code></pre>
+  </div>
+  <p id="panel-story" class="story"></p>
+  <h3>Steps</h3>
+  <ol id="panel-steps" class="steps"></ol>
+  <p id="panel-test" class="test"></p>
+</aside>
+</body>
+</html>
