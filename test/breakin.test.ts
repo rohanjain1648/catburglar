@@ -8,6 +8,10 @@ import { breakIn, surroundingLines } from "../src/breakin.ts";
 import { fixture } from "./workflow-fixture.ts";
 import { Ledger } from "../src/ledger.ts";
 
+// A child has to load @future-agi/omega-core before it does anything, which takes seconds on its own
+// and several times longer while the whole suite runs at once. The wait ends as soon as the child is ready.
+const CHILD_READY_MS = 120_000;
+
 test("caught mutations close without opening", async () => {
   const data = await fixture({ catches: true });
   try {
@@ -58,7 +62,7 @@ test("a fresh worktree resumes a second window without losing the first branch l
     const child = spawn(process.execPath, [
       "--experimental-strip-types", script, data.root, marker, data.otherMutant.id,
     ], { stdio: "ignore" });
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + CHILD_READY_MS;
     while (!existsSync(marker) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(existsSync(marker), true, "child did not enter the second lock step");
     child.kill("SIGKILL");
@@ -107,7 +111,7 @@ test("a crash after inspect restores checkpointed test text before evidence", as
     const child = spawn(process.execPath, [
       "--experimental-strip-types", script, data.root, marker, data.mutant.id, "inspect",
     ], { stdio: "ignore" });
-    const deadline = Date.now() + 20000;
+    const deadline = Date.now() + CHILD_READY_MS;
     while (!existsSync(marker) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(existsSync(marker), true, "child did not finish inspect");
     child.kill("SIGKILL");
@@ -166,7 +170,7 @@ test("a SIGKILL during lock resumes at lock without planting again", async () =>
   const script = fileURLToPath(new URL("./fixtures/breakin-interrupt.ts", import.meta.url));
   const child = spawn(process.execPath, ["--experimental-strip-types", script, data.root, marker], { stdio: "ignore" });
   try {
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + CHILD_READY_MS;
     while (!existsSync(marker) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(existsSync(marker), true, "child did not enter the lock step");
     child.kill("SIGKILL");

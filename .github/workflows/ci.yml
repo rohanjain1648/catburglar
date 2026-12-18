@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # The tests make their own git repositories and commit to them.
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name "Cat Burglar CI"
+          git config --global user.email "catburglar-ci@users.noreply.github.com"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Pull-the-plug drill
+        run: node src/cli.ts drill
+
+  sonar:
+    name: Coverage and SonarQube
+    needs: test
+    # Forks don't get the token, so only scan code from this repository.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # SonarQube needs the history to tell new code from old.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name "Cat Burglar CI"
+          git config --global user.email "catburglar-ci@users.noreply.github.com"
+      - run: npm ci
+      - run: mkdir -p coverage
+      - name: Coverage for the crew
+        run: npm run coverage
+      - name: Coverage for the corner shop
+        run: npm run coverage:shop
+      - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # Fail this job when the quality gate fails, so a red gate can't hide behind a green build.
+          args: -Dsonar.qualitygate.wait=true

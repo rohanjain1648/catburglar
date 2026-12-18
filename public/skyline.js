@@ -122,10 +122,15 @@
     return [...files.values()];
   }
 
+  // A held pull request waits for a person; a held branch that never became a pull request wasn't delivered.
   function doorWords(jobs) {
-    const outcomes = jobs.map((job) => job.delivery?.outcome).filter(Boolean);
-    if (outcomes.includes("held")) return { text: "waiting for you", className: "door held" };
-    if (outcomes.includes("merged")) return { text: "merged", className: "door" };
+    const deliveries = jobs.map((job) => job.delivery).filter(Boolean);
+    if (deliveries.some((delivery) => delivery.outcome === "held" && delivery.url)) {
+      return { text: "waiting for you", className: "door held" };
+    }
+    const held = deliveries.some((delivery) => delivery.outcome === "held");
+    if (held) return { text: "not delivered", className: "door held" };
+    if (deliveries.some((delivery) => delivery.outcome === "merged")) return { text: "merged", className: "door" };
     return { text: "", className: "door" };
   }
 

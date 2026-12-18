@@ -35,7 +35,9 @@ test("a real shift child clocks out after its slow locksmith step on IPC stop", 
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk) => { output += chunk; });
     child.stderr?.on("data", (chunk) => { output += chunk; });
-    const deadline = Date.now() + 30_000;
+    // Loading @future-agi/omega-core takes seconds on its own and several times longer while the whole
+    // suite runs at once. The wait ends as soon as the child reaches the locksmith.
+    const deadline = Date.now() + 120_000;
     while (!output.includes("order-started") && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
