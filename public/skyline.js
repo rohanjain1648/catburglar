@@ -14,7 +14,7 @@
   };
   const BACK_NOTICE_MS = 20_000;
   const FLICKER_MS = 1_400;
-  const NIGHT_ID = /^\d{4}-\d{2}-\d{2}(-\d+)?$/;
+  const NIGHT_ID = /^(\d{4})-(\d{2})-(\d{2})(?:-(\d+))?$/;
   const byId = (id) => document.getElementById(id);
   const quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   const places = new WeakMap();
@@ -328,14 +328,25 @@
     return state.nights.find((night) => night.id === id);
   }
 
+  // The stream address is rebuilt from the numbers in the id, so no text from a response can reach it.
+  function streamUrl(id) {
+    const match = NIGHT_ID.exec(id);
+    if (!match) return undefined;
+    const [year, month, day, number] = match.slice(1).map((part) => Number(part ?? 0));
+    const two = (value) => String(value).padStart(2, "0");
+    const suffix = number ? `-${number}` : "";
+    return `/api/night/${year}-${two(month)}-${two(day)}${suffix}/stream`;
+  }
+
   function follow(night) {
-    if (!NIGHT_ID.test(night.id)) return;
+    const url = streamUrl(night.id);
+    if (!url) return;
     state.source?.close();
     state.power = "unknown";
     state.selected = null;
     byId("panel").hidden = true;
     byId("buildings").replaceChildren();
-    const source = new EventSource(`/api/night/${night.id}/stream`);
+    const source = new EventSource(url);
     source.addEventListener("message", (event) => render(JSON.parse(event.data)));
     source.addEventListener("error", () => {
       if (source.readyState !== EventSource.OPEN) say(["The dashboard lost its own server. Trying again."]);

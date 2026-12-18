@@ -21,3 +21,14 @@ test("verify reads the latest real night and detects ledger tampering", () => {
     assert.equal(verifyNight(root).ok, false);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("verify only reads a night inside runs, by its real name", () => {
+  const root = mkdtempSync(join(tmpdir(), "catburglar-"));
+  try {
+    // A perfectly good ledger outside runs/ must not be reachable by climbing out of it.
+    mkdirSync(join(root, "runs"), { recursive: true });
+    mkdirSync(join(root, "elsewhere"), { recursive: true });
+    Ledger.open(join(root, "elsewhere", "events.jsonl")).append("trouble", { what: "outside" });
+    assert.deepEqual(verifyNight(root, "../elsewhere"), { ok: false, seq: 0, reason: "not a night: ../elsewhere" });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve, join } from "node:path";
 import { workShift } from "./shift.ts";
-import { newestNight, readLedger, verifyLedger } from "./ledger.ts";
+import { isNightName, newestNight, readLedger, verifyLedger } from "./ledger.ts";
 import type { Ledger } from "./ledger.ts";
 import { loadConfig } from "./config.ts";
 import { crewModel } from "./model.ts";
@@ -92,6 +92,8 @@ export function verifyNight(
   const runs = join(repo, "runs");
   const selected = night ?? newestNight(runs);
   if (!selected) return { ok: false, seq: 0, reason: "no night ledger found" };
+  // A name from the command line must not climb out of runs/.
+  if (!isNightName(selected)) return { ok: false, seq: 0, reason: `not a night: ${selected}` };
   const file = join(runs, selected, "events.jsonl");
   if (!existsSync(file)) return { ok: false, seq: 0, reason: `no ledger for ${selected}` };
   try { return verifyLedger(readLedger(file)); }
