@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { join, resolve, extname, relative, basename } from "node:path";
 import { platform } from "node:os";
 import { Ledger, readLedger } from "./ledger.ts";
-import { foldNight } from "./night.ts";
+import { foldNight, TIRION_UNAVAILABLE } from "./night.ts";
 import type { NightView } from "./night.ts";
 import { loadConfig } from "./config.ts";
 import { caseJob } from "./casing.ts";
@@ -42,7 +42,7 @@ export interface ShiftWorkRunner { run(): Promise<void> }
 export interface ShiftOptions {
   repo?: string; hours?: number; once?: boolean; retryMinutes?: number; patrolMinutes?: number;
   locksmith?: Kit["locksmith"];
-  fileReport?: (view: NightView) => Promise<void> | void;
+  fileReport?: (ledger: Ledger) => Promise<void> | void;
   runWork?: (context: { night: string; ledger: Ledger; shouldStop: () => boolean }) => Promise<ShiftWorkRunner>;
 }
 
@@ -57,7 +57,7 @@ interface ShiftControl {
 
 function latestUnavailableEvent(events: readonly import("./ledger.ts").LedgerEvent[]): boolean {
   const troubleIndex = events.findLastIndex((event) =>
-    event.kind === "trouble" && event.data.what === "Tirion unavailable",
+    event.kind === "trouble" && event.data.what === TIRION_UNAVAILABLE,
   );
   const recoveryIndex = events.findLastIndex((event) => event.kind === "locksmith.recovered");
   return troubleIndex > recoveryIndex;
@@ -127,8 +127,7 @@ export async function workShift(options: ShiftOptions = {}): Promise<NightView> 
       await runShiftWork({ repo, config, night, ledger, options, control, shouldStop, runWork });
     } finally { clearInterval(heartbeat); }
     if (options.once || shouldStop()) {
-      const view = foldNight(ledger.events);
-      await options.fileReport?.(view);
+      await fileMorningReport(options, ledger);
       ledger.append("shift.clocked_out", {});
     }
     return foldNight(ledger.events);
@@ -136,6 +135,16 @@ export async function workShift(options: ShiftOptions = {}): Promise<NightView> 
     process.off("message", onMessage);
     for (const signal of stopSignals) process.off(signal, onSignal);
     release();
+  }
+}
+
+// A report that fails must not stop the shift clocking out; the failure goes in the ledger instead.
+async function fileMorningReport(options: ShiftOptions, ledger: Ledger): Promise<void> {
+  try {
+    await options.fileReport?.(ledger);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    ledger.append("trouble", { what: `Morning report failed: ${reason}` });
   }
 }
 
@@ -446,7 +455,7 @@ function unavailableWindow(context: SourceContext, wasProbe: boolean): WindowRes
   if (context.control.unavailable < 3) return "continue";
   context.control.paused = true;
   if (!context.control.downTrouble) {
-    context.kit.ledger.append("trouble", { what: "Tirion unavailable" });
+    context.kit.ledger.append("trouble", { what: TIRION_UNAVAILABLE });
     context.control.downTrouble = true;
   }
   closeOpenWindows(context.kit, "Tirion unavailable.");

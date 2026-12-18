@@ -61,6 +61,20 @@ export function burglar(model: { provider?: ModelProvider; name: string }, memor
   });
 }
 
+export function nightWatch(model: { provider?: ModelProvider; name: string }) {
+  return agent({
+    id: "night-watch",
+    name: "Night Watch",
+    instructions: [
+      "You write two lines of a morning report on a night spent planting bugs in a codebase to test its tests.",
+      "Tone: a police blotter. Dry, short, honest. Never soften bad news.",
+      "Use only numbers that appear in the facts. Plain text: no links, no markup. Each line 120 characters at most.",
+      'Return JSON only: {"headline": string, "closing": string}.',
+    ].join(" "),
+    model: model.provider?.id ?? model.name,
+  });
+}
+
 export function houseRules<T extends { id: string; functionName: string; kind: string }>(
   items: T[],
   count: number,

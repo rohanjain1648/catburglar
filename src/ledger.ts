@@ -7,10 +7,11 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 export interface LedgerEvent {
   seq: number;
@@ -132,4 +133,18 @@ export function verifyLedger(events: readonly LedgerEvent[]): { ok: true } | { o
     prev = event.hash;
   }
   return { ok: true };
+}
+
+// Night folder names come from the clock ("2025-04-05", "2025-04-05-2"); anything else could walk out of runs/.
+const NIGHT_NAME = /^[A-Za-z0-9][\w.-]*$/;
+
+export function isNightName(name: string): boolean {
+  return NIGHT_NAME.test(name) && !name.includes("..");
+}
+
+export function newestNight(runs: string): string | undefined {
+  if (!existsSync(runs)) return undefined;
+  const nights = readdirSync(runs).filter((name) => isNightName(name) && existsSync(join(runs, name, "events.jsonl")));
+  // Numeric order, so the tenth night of a day comes after the second.
+  return nights.sort((left, right) => left.localeCompare(right, "en", { numeric: true })).at(-1);
 }

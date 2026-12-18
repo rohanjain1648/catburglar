@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve, join } from "node:path";
 import { workShift } from "./shift.ts";
-import { readLedger, verifyLedger } from "./ledger.ts";
+import { newestNight, readLedger, verifyLedger } from "./ledger.ts";
+import type { Ledger } from "./ledger.ts";
+import { loadConfig } from "./config.ts";
+import { crewModel } from "./model.ts";
 
 export interface NightParentOptions {
   command?: string;
@@ -87,21 +90,21 @@ export function verifyNight(
   repo: string, night?: string,
 ): { ok: true } | { ok: false; seq: number; reason: string } {
   const runs = join(repo, "runs");
-  const selected = night ?? latestNight(runs);
+  const selected = night ?? newestNight(runs);
   if (!selected) return { ok: false, seq: 0, reason: "no night ledger found" };
   const file = join(runs, selected, "events.jsonl");
   if (!existsSync(file)) return { ok: false, seq: 0, reason: `no ledger for ${selected}` };
   try { return verifyLedger(readLedger(file)); }
   catch { return { ok: false, seq: 1, reason: "invalid JSON" }; }
 }
-function latestNight(runs: string): string | undefined {
-  if (!existsSync(runs)) return undefined;
-  const nights = readdirSync(runs).filter((name) => existsSync(join(runs, name, "events.jsonl")));
-  return nights.sort().at(-1);
-}
 
 async function handleShift(args: CommandArgs): Promise<void> {
-  await workShift({ repo: args.repo, hours: args.hours, once: args.once });
+  const fileReport = async (ledger: Ledger) => {
+    const report = await import("./report.ts");
+    const config = loadConfig(args.repo, process.env);
+    await report.fileReport({ config, ledger, model: crewModel(config, config.tirion.env) });
+  };
+  await workShift({ repo: args.repo, hours: args.hours, once: args.once, fileReport });
 }
 async function handleNight(args: CommandArgs): Promise<void> {
   await runNightParent({ once: args.once });

@@ -87,3 +87,13 @@ test("records boots, outages and resume progress; retains a window on recase", (
   assert.equal(night.jobs[0]?.windows[0]?.state, "caught");
   assert.equal(night.counts.dark, 1);
 });
+
+test("Tirion is down from its unavailable trouble until the locksmith recovers", () => {
+  const down = [
+    event(1, "shift.clocked_in", { night: "n1", repo: "repo", hours: 8, crew: {} }),
+    event(2, "trouble", { what: "Tirion unavailable" }),
+  ];
+  assert.equal(foldNight(down).locksmithDown, true);
+  assert.equal(foldNight([...down, event(3, "locksmith.recovered", {})]).locksmithDown, false);
+  assert.equal(foldNight([down[0]!, event(2, "trouble", { what: "something else" })]).locksmithDown, false);
+});

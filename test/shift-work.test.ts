@@ -69,3 +69,21 @@ test("window.open log uses source basename, line, and planned mutation label", a
     assert.ok(view.endedAt);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test("the shift files its morning report before clocking out, and clocks out even when the report fails", async () => {
+  const root = mkdtempSync(join(tmpdir(), "catburglar-"));
+  try {
+    const runWork = async () => ({ run: async () => undefined });
+    const order: string[] = [];
+    await workShift({ repo: root, once: true, runWork, fileReport: (ledger) => {
+      order.push(ledger.events.at(-1)!.kind);
+      ledger.append("report.filed", { headline: "A quiet night." });
+    } });
+    assert.notEqual(order[0], "shift.clocked_out");
+    const failing = await workShift({ repo: root, once: true, runWork, fileReport: () => {
+      throw new Error("disk full");
+    } });
+    assert.ok(failing.endedAt, "clocked out");
+    assert.ok(failing.troubles.some((trouble) => trouble.what === "Morning report failed: disk full"));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

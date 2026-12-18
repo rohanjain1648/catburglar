@@ -1,5 +1,7 @@
 import type { LedgerEvent } from "./ledger.ts";
 
+// The trouble the shift writes when Tirion stops answering; the night is short a locksmith until it recovers.
+export const TIRION_UNAVAILABLE = "Tirion unavailable";
 export type WindowState = "dark" | "caught" | "open" | "locked" | "unprovable" | "suspicious" | "escaped" | "waiting";
 export interface PlannedWindow { id: string; line: number; label: string; before: string; after: string }
 export interface WindowView extends PlannedWindow { state: WindowState; story?: string; note?: string; testFile?: string; at?: string }
@@ -26,6 +28,7 @@ export interface NightView {
   troubles: { at: string; what: string }[];
   rejectedLocks: { at: string; job: string; window: string; reason: string }[];
   headline?: string;
+  locksmithDown: boolean;
   counts: Record<WindowState, number>;
 }
 
@@ -145,6 +148,11 @@ function handleJobDelivered(view: NightView, event: LedgerEvent): void {
 
 function handleTrouble(view: NightView, event: LedgerEvent): void {
   view.troubles.push({ at: event.at, what: String(event.data.what) });
+  if (event.data.what === TIRION_UNAVAILABLE) view.locksmithDown = true;
+}
+
+function handleLocksmithRecovered(view: NightView): void {
+  view.locksmithDown = false;
 }
 
 function handleReportFiled(view: NightView, event: LedgerEvent): void {
@@ -164,12 +172,15 @@ const handlers: Record<string, EventHandler> = {
   "window.closed": handleWindowClosed,
   "job.delivered": handleJobDelivered,
   trouble: handleTrouble,
+  "locksmith.recovered": handleLocksmithRecovered,
   "report.filed": handleReportFiled,
 };
 
 export function foldNight(events: readonly LedgerEvent[]): NightView {
   const counts = Object.fromEntries(states.map((state) => [state, 0])) as Record<WindowState, number>;
-  const view: NightView = { boots: 0, outages: [], jobs: [], troubles: [], rejectedLocks: [], counts };
+  const view: NightView = {
+    boots: 0, outages: [], jobs: [], troubles: [], rejectedLocks: [], locksmithDown: false, counts,
+  };
   const context: FoldContext = {};
   for (const event of events) {
     view.lastEventAt = event.at;
